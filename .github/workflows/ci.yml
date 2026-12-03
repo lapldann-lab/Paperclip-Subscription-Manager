@@ -1,0 +1,34 @@
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm test
+      - run: node src/cli.mjs --help
+      - name: macOS install, rollback and uninstall smoke test
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          export HOME="$(mktemp -d)"
+          trap 'rm -rf "$HOME"' EXIT
+          node scripts/install.mjs install
+          FIRST=$(node -p 'require(process.env.HOME+"/.local/share/paperclip-subscription-manager/active.json").release')
+          "$HOME/.local/bin/paperclip-subscriptions" --help
+          node scripts/install.mjs install
+          node scripts/install.mjs rollback "$FIRST"
+          test "$(node -p 'require(process.env.HOME+"/.local/share/paperclip-subscription-manager/active.json").release')" = "$FIRST"
+          node scripts/install.mjs uninstall
+          test ! -e "$HOME/.local/bin/paperclip-subscriptions"
+          test -d "$HOME/.local/share/paperclip-subscription-manager/releases/$FIRST"

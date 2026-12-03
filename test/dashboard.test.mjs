@@ -1,0 +1,21 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp,rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createDashboard } from '../src/dashboard.mjs';
+test('dashboard loopback API requires token and same-origin mutations',async t=>{
+ const root=await mkdtemp(join(tmpdir(),'psm-web-'));
+ const server=createDashboard(root);await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ t.after(async()=>{server.closeAllConnections();await new Promise(r=>server.close(r));await rm(root,{recursive:true,force:true});});
+ const base='http://127.0.0.1:'+server.address().port;
+ const page=await fetch(base);assert.equal(page.status,200);assert.match(page.headers.get('content-security-policy'),/frame-ancestors 'none'/);
+ const token=(await page.text()).match(/name="psm-token" content="([a-f0-9]+)"/)[1];
+ assert.equal((await fetch(base+'/api/state')).status,403);
+ const headers={'X-PSM-Token':token,'Content-Type':'application/json',Origin:base};
+ const options={method:'POST',headers,body:JSON.stringify({id:'one'})};
+ assert.equal((await fetch(base+'/api/init',{...options,headers:{...headers,Origin:'https://example.invalid'}})).status,403);
+ assert.equal((await fetch(base+'/api/init',options)).status,200);
+ const state=await (await fetch(base+'/api/state',{headers:{'X-PSM-Token':token}})).json();
+ assert.equal(state.accounts[0].id,'one');assert.equal(state.accounts[0].usage.status,'unknown');
+});
