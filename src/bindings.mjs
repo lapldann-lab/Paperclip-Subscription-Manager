@@ -1,7 +1,7 @@
 import { mkdir, lstat, open, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { checkAccount, paperclipEnv } from './accounts.mjs';
+import { profileHome, profileConfig, parseProfile } from './providers.mjs';
 
 export function scopeId(value) {
   if (typeof value !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(value)) throw new Error('Invalid scope ID');
@@ -41,7 +41,8 @@ const key=(dir,type,parts)=>join(dir,type+'-'+digest(parts)+'.json');
 export async function bind(root,{company,kind,scope,account}) {
   scopeId(company);scopeId(scope);
   if(!['agent','project'].includes(kind)) throw new Error('Invalid binding kind');
-  await checkAccount(root,account);
+  account=parseProfile(account).ref;
+  await profileHome(root,account);
   const dir=await directory(root);
   return pin(key(dir,kind,[company,scope]),{company,kind,scope,account});
 }
@@ -54,9 +55,9 @@ export async function resolveBinding(root,{company,agent,project}) {
   if(a && p && a.account!==p.account) throw new Error('Agent and project bindings conflict');
   // First explicit resolution permanently pins the agent, even if a project supplied the initial binding.
   const account=(a??p).account;
-  await checkAccount(root,account);
+  await profileHome(root,account);
   await bind(root,{company,kind:'agent',scope:agent,account});
-  return {company,agent,project,account,adapterConfig:{engine:'cli',env:{...await paperclipEnv(root,account),OPENAI_API_KEY:'',CODEX_API_KEY:''},dangerouslyBypassApprovalsAndSandbox:false}};
+  return {company,agent,project,account,...await profileConfig(root,account)};
 }
 export async function bindSession(root,{company,agent,project,session}) {
   scopeId(session);
