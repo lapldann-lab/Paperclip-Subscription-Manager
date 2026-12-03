@@ -2,7 +2,7 @@ import { mkdir,lstat,writeFile,readdir,readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { parseProfile } from './providers.mjs';
-const types=new Set(['profile-created','login-finished','usage-refresh','assignment-created','session-pinned','paperclip-check']);
+const types=new Set(['profile-created','login-finished','usage-refresh','assignment-created','session-pinned','paperclip-check','paperclip-applied']);
 async function auditDir(root,create=false){
  const p=await lstat(root);
  if(!p.isDirectory()||p.uid!==process.getuid()||(p.mode&0o077)!==0)throw Error('Unsafe root');
