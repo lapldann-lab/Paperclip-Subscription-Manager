@@ -9,6 +9,8 @@ export function scopeId(value) {
 }
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 async function directory(root) {
+  const parent=await lstat(root);
+  if (!parent.isDirectory() || parent.uid!==process.getuid() || (parent.mode&0o077)!==0) throw new Error('Unsafe data directory');
   const dir=join(root,'bindings');
   try { await mkdir(dir,{mode:0o700}); } catch(e) { if(e.code!=='EEXIST') throw e; }
   const stat=await lstat(dir);
