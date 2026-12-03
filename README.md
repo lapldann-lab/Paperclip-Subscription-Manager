@@ -11,7 +11,7 @@ Independent macOS control plane for explicitly authorized Codex, Gemini CLI and 
 | 0.3–0.4 | Local dashboard, fixed company/agent/project assignment and session ledger | Native UI and runner-enforced binding not shipped |
 | 0.5 | Gemini CLI profile home and interactive login | Real login, secure provider storage, Paperclip adapter compatibility |
 | 0.6 | Grok Build home and official device-code login | Real subscription eligibility, storage and adapter compatibility |
-| 0.7 | Provider-aware adapter config export and read-only Paperclip revision preflight | No automated API writes, no Runner migration |
+| 0.7 | Provider-aware adapter export, read-only preflight and explicit revision-guarded API apply | Live API compatibility and Runner migration |
 | 0.8 | Multi-provider dashboard, sanitized local activity log, diagnostics | Browser/host validation; no protected central audit |
 | 0.9 | Versioned user-local install/rollback/launcher uninstall, CI smoke test, security review | Actual macOS installation and full end-to-end release gate |
 
@@ -50,9 +50,15 @@ node src/cli.mjs bindings
 node src/cli.mjs audit
 ```
 
-For the read-only Paperclip preflight, PSM_PAPERCLIP_URL defaults to http://127.0.0.1:3100 (explicit IPv4 loopback only). Supply PSM_PAPERCLIP_TOKEN through a secure local environment if required; never place it in a command argument, Git or dashboard. The manager GETs the saved configuration, checks company, agent, adapter type, paused status, revision and known conflicting credentials, and outputs a review-only preview. It does not PATCH Paperclip. A missing or differently shaped configuration response is a compatibility failure; do not bypass the checks.
+For the read-only Paperclip preflight, PSM_PAPERCLIP_URL defaults to http://127.0.0.1:3100 (explicit IPv4 loopback only). Supply PSM_PAPERCLIP_TOKEN through a secure local environment if required; never place it in a command argument, Git or dashboard. The manager GETs the saved configuration, checks company, agent, adapter type, paused status, revision and known conflicting credentials, and outputs a review-only preview. The check command does not PATCH Paperclip. A missing or differently shaped configuration response is a compatibility failure; do not bypass the checks.
 
-Review and merge the desired fields manually into a fresh legacy agent, preserving unrelated configuration. Validate against the installed version, environment, provider connection and project overrides. The generated env is not a guarantee of effective runtime settings. Do not apply to a live agent or an existing session tied to a different identity. The session ledger records operator-supplied IDs; it does not intercept external runners. No native Paperclip UI integration yet. Agent/project bindings are immutable within this tool; conflicts fail closed.
+Review and merge the desired fields manually into a fresh legacy agent, preserving unrelated configuration. Alternatively, only for a dedicated newly created paused test agent, explicitly run the following command using the exact reviewed revision:
+
+```sh
+node src/cli.mjs paperclip-apply company-1 agent-1 project-1 <reviewed-revision> --confirm-new-agent
+```
+
+This sends a single guarded PATCH with the expected configuration revision and preserves unrelated environment fields. The operator must independently ensure the agent is new, has no prior sessions, and no competing project or provider configuration. On conflict, network ambiguity, or a redacted/mismatching response, inspect the saved configuration manually; never retry automatically. A successful response proves saved configuration only, not the actual runtime identity. Validate against the installed version, environment, provider connection and project overrides. The generated env is not a guarantee of effective runtime settings. Do not apply to a live agent or an existing session tied to a different identity. The session ledger records operator-supplied IDs; it does not intercept external runners. No native Paperclip UI integration yet. Agent/project bindings are immutable within this tool; conflicts fail closed.
 
 ## Install / upgrade / rollback
 
