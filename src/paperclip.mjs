@@ -40,3 +40,26 @@ export async function checkPaperclip(root,scope,opts={}){
  // No API write: return a redacted preview, not existing configuration or secrets.
  return {agent:scope.agent,company:scope.company,account:assignment.account,adapterType:desired.adapterType,revision:patch.expectedConfigurationRevision,changes:desired.adapterConfig,mode:'review-only'};
 }
+
+export async function applyPaperclip(root,scope,{revision,confirmedNewAgent=false,base,token,fetcher=fetch}={}){
+ if(!confirmedNewAgent||!/^[a-f0-9]{64}$/.test(revision??''))throw Error('Explicit new-agent confirmation and reviewed revision required');
+ const assignment=await resolveBinding(root,scope);
+ const desired=await profileConfig(root,assignment.account);
+ const current=await inspectAgent({base,token,...scope,fetcher});
+ const patch=planConfig(current,scope.company,scope.agent,desired);
+ if(patch.expectedConfigurationRevision!==revision)throw Error('Reviewed revision is stale; repeat preflight');
+ const origin=loopbackBase(base);
+ const response=await fetcher(origin+'/api/agents/'+encodeURIComponent(scope.agent),{
+  method:'PATCH',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
+  body:JSON.stringify(patch),redirect:'error',signal:AbortSignal.timeout(10000)
+ });
+ if(!response.ok)throw Error('Paperclip rejected configuration: '+response.status+'; no automatic retry');
+ // Do not return or log the full response, which may contain unrelated configuration.
+ const updated=await response.json();
+ if(updated?.id!==scope.agent||updated.companyId!==scope.company||updated.adapterType!==desired.adapterType)throw Error('Update response mismatch; inspect Paperclip manually before retrying');
+ if(!/^[a-f0-9]{64}$/.test(updated.configurationRevision??''))throw Error('Missing post-update revision; inspect Paperclip manually');
+ for(const [key,value] of Object.entries(desired.adapterConfig.env)){
+  if(updated.adapterConfig?.env?.[key]!==value)throw Error('Saved environment differs or is redacted; verify manually before running agent');
+ }
+ return {agent:scope.agent,company:scope.company,account:assignment.account,revision:updated.configurationRevision,mode:'saved-not-runtime-verified'};
+}
