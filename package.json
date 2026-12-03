@@ -1,9 +1,9 @@
 {
   "name": "paperclip-subscription-manager",
-  "version": "0.4.0",
+  "version": "0.9.0",
   "private": true,
   "type": "module",
-  "description": "Local Codex account provisioning, usage and fixed assignments for Paperclip",
+  "description": "Local multi-provider CLI profile management for Paperclip",
   "engines": {
     "node": ">=22"
   },
@@ -12,7 +12,9 @@
   },
   "scripts": {
     "test": "node --test",
-    "start": "node src/cli.mjs"
+    "start": "node src/cli.mjs",
+    "doctor": "node src/cli.mjs doctor",
+    "install:local": "node scripts/install.mjs install"
   },
   "license": "Apache-2.0"
 }
