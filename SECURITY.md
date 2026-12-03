@@ -1,9 +1,7 @@
 # Security policy
 
-This project is experimental. Do not deploy to production until the macOS and Paperclip validation gate in the README is satisfied. Use only separately authorized accounts.
+Experimental software. Do not use for production until the macOS and Paperclip validation gate in README is satisfied. Use only separately authorized accounts.
 
-Report vulnerabilities privately through GitHub private vulnerability reporting if enabled; do not publish secrets in issues. If reporting is unavailable, contact the repository owner privately.
+Report vulnerabilities privately through GitHub private vulnerability reporting if enabled; otherwise contact the repository owner privately. Never attach credentials, tokens, Keychain exports, session transcripts or customer data. Revoke exposed credentials immediately.
 
-Never attach auth.json, API keys, OAuth tokens, Keychain exports, session transcripts, or customer data. Revoke exposed credentials immediately.
-
-Threat model: local trusted operator, separate project identities, no protection against malicious same-user processes. No token extraction, global credential switching or cross-account limit bypass. Keychain behavior and external Paperclip profile handling require real-host tests.
+Threat model: a trusted, single-user macOS host. Keychain behavior requires real-host verification. Profile separation does not isolate malicious same-user processes. Loopback dashboard access is not operating-system authentication; never expose or forward the dashboard port. No raw RPC messages or token exports, global auth-file switching, automatic reset redemption or cross-account quota bypass. Bindings are immutable through the manager but not a tamper-proof audit trail; external Paperclip configuration must be independently checked. The manager does not enforce session identity within an external runner.
