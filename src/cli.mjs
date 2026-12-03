@@ -5,7 +5,7 @@ import { bind,resolveBinding,bindSession,listBindings } from './bindings.mjs';
 import { serveDashboard } from './dashboard.mjs';
 import { profileHome,profileConfig,listProfiles,parseProfile,providerLogin,usageCapability } from './providers.mjs';
 import { audit,recentAudit } from './audit.mjs';
-import { checkPaperclip } from './paperclip.mjs';
+import { checkPaperclip,applyPaperclip } from './paperclip.mjs';
 import { doctor } from './doctor.mjs';
 const help=`Usage:
   paperclip-subscriptions init|login|status|logout|env|usage <profile>
@@ -14,6 +14,7 @@ const help=`Usage:
   paperclip-subscriptions resolve <company> <agent> <project>
   paperclip-subscriptions session <company> <agent> <project> <session>
   paperclip-subscriptions paperclip-check <company> <agent> <project>
+  paperclip-subscriptions paperclip-apply <company> <agent> <project> <revision> --confirm-new-agent
   paperclip-subscriptions dashboard [port]
 Profiles: business-01 (Codex), gemini:research-01, grok:research-02.
 `;
@@ -22,7 +23,7 @@ async function main(){
  const [action,...args]=process.argv.slice(2);
  if(!action||action==='--help'){process.stdout.write(help);return;}
  if(process.platform!=='darwin')throw Error('macOS required for operational commands.');
- const counts={init:1,login:1,status:1,logout:1,env:1,usage:1,list:0,bindings:0,audit:0,doctor:0,bind:4,resolve:3,session:4,'paperclip-check':3};
+ const counts={init:1,login:1,status:1,logout:1,env:1,usage:1,list:0,bindings:0,audit:0,doctor:0,bind:4,resolve:3,session:4,'paperclip-check':3,'paperclip-apply':5};
  const root=defaultRoot(),[id,b,c,d]=args;
  if(action==='dashboard'){if(args.length>1)throw Error(help.trim());await serveDashboard(root,args.length?Number(args[0]):4319);return;}
  if(!Object.hasOwn(counts,action)||args.length!==counts[action])throw Error(help.trim());
@@ -37,6 +38,11 @@ async function main(){
   case 'bind':{const result=await bind(root,{company:id,kind:b,scope:c,account:d});await audit(root,'assignment-created',result.account);output(result);break;}
   case 'resolve':output(await resolveBinding(root,{company:id,agent:b,project:c}));break;
   case 'session':{const result=await bindSession(root,{company:id,agent:b,project:c,session:d});await audit(root,'session-pinned',result.account);output(result);break;}
+  case 'paperclip-apply':{
+   if(args[4]!=='--confirm-new-agent')throw Error('Explicit new paused agent confirmation required');
+   const result=await applyPaperclip(root,{company:id,agent:b,project:c},{revision:d,confirmedNewAgent:true,base:process.env.PSM_PAPERCLIP_URL,token:process.env.PSM_PAPERCLIP_TOKEN});
+   await audit(root,'paperclip-applied',result.account);output(result);break;
+  }
   case 'paperclip-check':{const result=await checkPaperclip(root,{company:id,agent:b,project:c},{base:process.env.PSM_PAPERCLIP_URL,token:process.env.PSM_PAPERCLIP_TOKEN});await audit(root,'paperclip-check',result.account,'review-only');output(result);break;}
   case 'login':case 'logout':case 'status':{
    const p=parseProfile(id);await profileHome(root,id);
