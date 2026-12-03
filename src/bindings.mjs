@@ -1,6 +1,6 @@
-import { mkdir, lstat, open, readFile, readdir } from 'node:fs/promises';
+import { mkdir, lstat, open, readFile, readdir, link, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { profileHome, profileConfig, parseProfile } from './providers.mjs';
 
 export function scopeId(value) {
@@ -25,16 +25,20 @@ async function read(path) {
   } catch(e) { if(e.code==='ENOENT') return null; throw e; }
 }
 async function pin(path, record) {
-  let fd;
-  try { fd=await open(path,'wx',0o600); }
-  catch(e) {
-    if(e.code!=='EEXIST') throw e;
-    const existing=await read(path);
-    if(JSON.stringify(existing)!==JSON.stringify(record)) throw new Error('Existing binding conflicts; create a new agent or session instead of switching identity.');
-    return existing;
-  }
-  try { await fd.writeFile(JSON.stringify(record)+'\n'); await fd.sync(); } finally { await fd.close(); }
-  return record;
+  // Publish a complete record atomically; concurrent conflicting pins never overwrite.
+  const temp=path+'.tmp-'+randomUUID();
+  const fd=await open(temp,'wx',0o600);
+  try {
+    try { await fd.writeFile(JSON.stringify(record)+'\n'); await fd.sync(); } finally { await fd.close(); }
+    try { await link(temp,path); }
+    catch(e) {
+      if(e.code!=='EEXIST')throw e;
+      const existing=await read(path);
+      if(JSON.stringify(existing)!==JSON.stringify(record))throw new Error('Existing binding conflicts; create a new agent or session instead of switching identity.');
+      return existing;
+    }
+    return record;
+  } finally { await unlink(temp); }
 }
 const key=(dir,type,parts)=>join(dir,type+'-'+digest(parts)+'.json');
 
