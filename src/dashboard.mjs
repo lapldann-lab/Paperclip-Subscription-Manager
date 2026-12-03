@@ -1,7 +1,8 @@
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { listAccounts, initAccount } from './accounts.mjs';
+import { listProfiles,profileHome,usageCapability,parseProfile } from './providers.mjs';
+import { audit,recentAudit } from './audit.mjs';
 import { listBindings, bind, resolveBinding, bindSession } from './bindings.mjs';
 import { UsageMonitor } from './usage.mjs';
 
@@ -40,18 +41,18 @@ export function createDashboard(root,{monitor=new UsageMonitor(root)}={}) {
        (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site']!=='same-origin'))return send(403,{error:'Local request required'});
     try{
       if(req.method==='GET' && path==='/api/state'){
-        const accounts=await listAccounts(root);
-        for(const a of accounts)a.usage=a.configuration==='ready'?await monitor.get(a.id):{status:'unknown',limits:[]};
-        return send(200,{accounts,bindings:await listBindings(root)});
+        const accounts=await listProfiles(root);
+        for(const a of accounts)a.usage=a.configuration==='ready'&&usageCapability(a.id)==='app-server'?await monitor.get(parseProfile(a.id).id):{status:'unknown',limits:[]};
+        return send(200,{accounts,bindings:await listBindings(root),audit:await recentAudit(root)});
       }
       if(req.method==='POST' && path.startsWith('/api/')){
         if(req.headers.origin!==origin || req.headers['content-type']!=='application/json')return send(403,{error:'Invalid origin or content type'});
         const data=await body(req);
-        if(path==='/api/init') {await initAccount(root,data.id);return send(200,{ok:true});}
-        if(path==='/api/usage')return send(200,await monitor.get(data.id,true));
-        if(path==='/api/bind')return send(200,await bind(root,data));
+        if(path==='/api/init') {await profileHome(root,data.id,true);await audit(root,'profile-created',data.id);return send(200,{ok:true});}
+        if(path==='/api/usage'){await profileHome(root,data.id);const value=usageCapability(data.id)==='app-server'?await monitor.get(parseProfile(data.id).id,true):{status:'unknown',limits:[]};await audit(root,'usage-refresh',data.id,value.status);return send(200,value);}
+        if(path==='/api/bind'){const value=await bind(root,data);await audit(root,'assignment-created',value.account);return send(200,value);}
         if(path==='/api/resolve')return send(200,await resolveBinding(root,data));
-        if(path==='/api/session')return send(200,await bindSession(root,data));
+        if(path==='/api/session'){const value=await bindSession(root,data);await audit(root,'session-pinned',value.account);return send(200,value);}
       }
       return send(404,{error:'Not found'});
     }catch{ return send(400,{error:'Operation failed; check profile, binding conflict or CLI diagnostics locally.'});}
