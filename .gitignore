@@ -176,3 +176,13 @@ sessions/
 runtime/
 config.local.json
 accounts.local.json
+
+# Runtime provider data must stay outside the source tree
+/audit/
+/bindings/
+/providers/
+.grok/
+.gemini/
+oauth_creds.json
+active.json
+/release-data/
